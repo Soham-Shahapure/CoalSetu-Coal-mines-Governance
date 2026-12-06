@@ -16,6 +16,20 @@ export type ManagerObservationSource = 'SIRDAR_INSPECTION' | 'OVERMAN_REPORT';
 export type ManagerDataSource = 'LIVE_OPERATIONAL_DATA' | 'REPRESENTATIVE_DEMO_DATA';
 export type DataConfidenceLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 
+export interface ManagerPreventiveActivity {
+  id: string;
+  mine_id: string;
+  mine_name: string;
+  activity_type: 'SAFETY_INSTRUCTION';
+  category: 'PREVENTIVE_SAFETY_ACTIVITY';
+  instruction: string;
+  persons_instructed?: number;
+  observed_at: string;
+  source_type: 'SIRDAR_INSPECTION';
+  source_id: string;
+  source_number: string;
+}
+
 export interface ManagerObservation {
   id: string;
   mine_id: string;
@@ -119,6 +133,27 @@ export interface ManagerMineDetail extends ManagerMineProfile {
     sirdar_inspections: number;
     overman_reports: number;
   };
+}
+
+
+export interface ManagerOvermanReportSummary {
+  id: string;
+  report_number: string;
+  overman_name?: string;
+  overman_employee_id?: string;
+  mine_id: string;
+  mine_name?: string;
+  district_name?: string;
+  seam_name?: string;
+  shift_name?: string;
+  shift_hours?: string;
+  report_date: string;
+  parts_of_mine_inspected: string;
+  status: 'SUBMITTED';
+  submitted_at?: string | null;
+  section_count: number;
+  entry_count: number;
+  source_inspection_count: number;
 }
 
 export type CorrectiveTaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';

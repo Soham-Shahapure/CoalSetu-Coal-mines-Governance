@@ -7,7 +7,7 @@ import {
   OvermanAssignment,
   OvermanReportData,
 } from '../types/inspection';
-import { ManagerOverview, ManagerMineProfile, ManagerMineDetail, CorrectiveTask, CorrectiveTaskPriority } from '../types/manager';
+import { ManagerOverview, ManagerMineProfile, ManagerMineDetail, ManagerOvermanReportSummary, CorrectiveTask, CorrectiveTaskPriority } from '../types/manager';
 import { offlineStorage } from './offlineStorage';
 
 const TOKEN_KEY = 'coal_mine_sirdar_token';
@@ -164,20 +164,20 @@ export const api = {
   },
 
   // ================= MANAGER (PHASE 3C) AI INSIGHTS API =================
-  generateManagerAIInsights: async (input: { scopeType: 'AREA' | 'MINE'; scopeId?: string; periodDays: 7 | 14 | 30 | 90 }): Promise<any> => {
+  generateManagerAIInsights: async (input: { scopeType: 'AREA' | 'MINE'; scopeId?: string; periodDays: 7 | 14 | 30 | 90 | 120 }): Promise<any> => {
     const res = await fetch('/api/manager/ai-insights/generate', { method: 'POST', headers: getHeaders(), body: JSON.stringify(input) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || 'Unable to start AI insight generation.');
     return data.generation;
   },
   getManagerAIInsightsStatus: async (): Promise<any> => {
-    const res = await fetch('/api/manager/ai-insights/generation-status', { headers: getHeaders() });
+    const res = await fetch('/api/manager/ai-insights/generation-status', { headers: getHeaders(), cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || 'Unable to retrieve AI insight status.');
     return data.generation;
   },
   getManagerAIInsightRequest: async (requestId: string): Promise<any> => {
-    const res = await fetch(`/api/manager/ai-insights/generations/${encodeURIComponent(requestId)}`, { headers: getHeaders() });
+    const res = await fetch(`/api/manager/ai-insights/generations/${encodeURIComponent(requestId)}`, { headers: getHeaders(), cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || 'Unable to retrieve generation status.');
     return data.generation;
@@ -327,6 +327,27 @@ export const api = {
       throw new Error(err.message || 'Failed to load mine profile.');
     }
     return res.json();
+  },
+
+  getManagerOvermanReports: async (mineId?: string): Promise<ManagerOvermanReportSummary[]> => {
+    const query = mineId ? `?mineId=${encodeURIComponent(mineId)}` : '';
+    const res = await fetch(`/api/manager/overman-reports${query}`, { headers: { ...getHeaders(), 'Cache-Control': 'no-cache' }, cache: 'no-store' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || 'Failed to load submitted statutory reports.');
+    }
+    const data = await res.json();
+    return data.reports;
+  },
+
+  getManagerOvermanReportById: async (id: string): Promise<OvermanReportData> => {
+    const res = await fetch(`/api/manager/overman-reports/${encodeURIComponent(id)}`, { headers: { ...getHeaders(), 'Cache-Control': 'no-cache' }, cache: 'no-store' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || 'Failed to load statutory report.');
+    }
+    const data = await res.json();
+    return data.report;
   },
 
   // ================= OVERMAN (PHASE 2) STATUTORY API =================

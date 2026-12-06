@@ -110,10 +110,16 @@ app.post('/api/manager/ai-insights/generate', requireAuth, requireManager, (req:
   }
 });
 app.get('/api/manager/ai-insights/generation-status', requireAuth, requireManager, (req: Request, res: Response) => {
+  // Generation state changes while the browser polls. Never allow a cached 304
+  // response to hide a transition from RUNNING to FAILED or COMPLETED.
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
   const user = (req as any).user;
   res.json({ generation: aiInsights.active(user.id) });
 });
 app.get('/api/manager/ai-insights/generations/:requestId', requireAuth, requireManager, (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
   const user = (req as any).user;
   const generation = aiInsights.request(user.id, req.params.requestId);
   if (!generation) { res.status(404).json({ message: 'Generation request not found.' }); return; }
@@ -173,6 +179,39 @@ app.get('/api/manager/mines', requireAuth, requireManager, (req: Request, res: R
   } catch (err: any) {
     const isAuth = err.message?.includes('AUTH_ERROR');
     res.status(isAuth ? 403 : 500).json({ error: isAuth ? 'FORBIDDEN' : 'MANAGER_ANALYTICS_FAILED', message: err.message || 'Failed to load mine profiles.' });
+  }
+});
+
+// ================= MANAGER: READ-ONLY STATUTORY OVERMAN REPORTS =================
+app.get('/api/manager/overman-reports', requireAuth, requireManager, (req: Request, res: Response) => {
+  const user = (req as any).user;
+  const mineId = typeof req.query.mineId === 'string' && req.query.mineId.trim() ? req.query.mineId.trim() : undefined;
+  try {
+    res.json({ reports: db.getManagerOvermanReportSummaries(user.id, mineId) });
+  } catch (err: any) {
+    const isAuth = err.message?.includes('AUTH_ERROR');
+    res.status(isAuth ? 403 : 500).json({
+      error: isAuth ? 'FORBIDDEN' : 'MANAGER_REPORTS_FAILED',
+      message: isAuth ? 'The selected mine is not available to this Manager.' : 'Failed to load submitted statutory reports.',
+    });
+  }
+});
+
+app.get('/api/manager/overman-reports/:id', requireAuth, requireManager, (req: Request, res: Response) => {
+  const user = (req as any).user;
+  try {
+    const report = db.getManagerOvermanReportById(user.id, req.params.id);
+    if (!report) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Submitted statutory report not found or is not available to this Manager.' });
+      return;
+    }
+    res.json({ report });
+  } catch (err: any) {
+    const isAuth = err.message?.includes('AUTH_ERROR');
+    res.status(isAuth ? 403 : 500).json({
+      error: isAuth ? 'FORBIDDEN' : 'MANAGER_REPORTS_FAILED',
+      message: isAuth ? 'Manager access is required to view statutory reports.' : 'Failed to load statutory report.',
+    });
   }
 });
 

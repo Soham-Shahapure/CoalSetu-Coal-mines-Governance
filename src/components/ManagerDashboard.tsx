@@ -18,12 +18,14 @@ import {
   Search,
   SlidersHorizontal,
   BrainCircuit,
+  FileCheck,
 } from 'lucide-react';
 import { User } from '../types/inspection';
 import { ManagerMineDetail, ManagerMineProfile, ManagerOverview } from '../types/manager';
 import { api } from '../services/api';
 import { ManagerCorrectiveActions } from './ManagerCorrectiveActions';
 import { ManagerAIInsights } from './ManagerAIInsights';
+import { ManagerStatutoryReports } from './ManagerStatutoryReports';
 
 interface ManagerDashboardProps {
   user: User;
@@ -145,7 +147,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ user, onLogo
         </div>
       </div>
 
-      <nav aria-label="Manager dashboard sections" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-3 gap-2.5">
+      <nav aria-label="Manager dashboard sections" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
         {[
           { label: 'Mine Profiles', target: 'mine-governance-profile', Icon: Building2 },
           { label: 'Risk & Details', target: 'selected-mine-details', Icon: Gauge },
@@ -153,6 +155,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ user, onLogo
           { label: 'Recent Observations', target: 'recent-observations', Icon: Search },
           { label: 'Score Method', target: 'governance-score-method', Icon: SlidersHorizontal },
           { label: 'AI Insights', target: 'manager-ai-insights', Icon: BrainCircuit },
+          { label: 'Statutory Reports', target: 'manager-statutory-reports', Icon: FileCheck },
         ].map(({ label, target, Icon }) => (
           <button
             key={target}
@@ -169,6 +172,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ user, onLogo
       {error && <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-sm font-semibold">{error}</div>}
 
       <ManagerAIInsights mines={overview.mines} />
+      <ManagerStatutoryReports mines={overview.mines} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[

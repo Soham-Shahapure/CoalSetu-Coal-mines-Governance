@@ -19,6 +19,7 @@ import {
 } from '../src/types/inspection.js';
 import {
   ManagerObservation,
+  ManagerPreventiveActivity,
   ManagerObservationCategory,
   ManagerMineProfile,
   ManagerMineDetail,
@@ -28,6 +29,7 @@ import {
   DataConfidence,
   CorrectiveTask,
   CorrectiveTaskPriority,
+  ManagerOvermanReportSummary,
 } from '../src/types/manager.js';
 import {
   RISK_WEIGHTS,
@@ -1605,6 +1607,106 @@ class RelationalDatabase {
   }
 
   public getManagerMineProfiles(managerId: string): ManagerMineProfile[] { return this.getManagerOverview(managerId).mines; }
+
+  /**
+   * Returns only submitted Overman statutory reports within the Manager's
+   * currently authorised mine scope. Draft and ready-for-review reports are
+   * deliberately excluded from Manager visibility.
+   */
+  public getManagerOvermanReportSummaries(managerId: string, mineId?: string): ManagerOvermanReportSummary[] {
+    const manager = this.getUserById(managerId);
+    if (!manager || manager.role !== 'MANAGER') throw new Error('AUTH_ERROR: Manager account not found.');
+
+    const allowedMineIds = new Set(this.getManagerMineProfiles(managerId).map((mine) => mine.mine_id));
+    if (mineId && !allowedMineIds.has(mineId)) {
+      throw new Error("AUTH_ERROR: The selected mine is outside the Manager scope.");
+    }
+
+    return (this.data.overman_reports || [])
+      .filter((report) => report.status === 'SUBMITTED' && allowedMineIds.has(report.mine_id) && (!mineId || report.mine_id === mineId))
+      .sort((a, b) => new Date(b.submitted_at || b.updated_at || b.created_at).getTime() - new Date(a.submitted_at || a.updated_at || a.created_at).getTime())
+      .map((report) => {
+        const sections = Object.values(report.sections || {});
+        const sourceIds = new Set([
+          ...(report.assembled_from_inspection_ids || []),
+          ...(report.selected_source_inspection_ids || []),
+        ]);
+        return {
+          id: report.id,
+          report_number: report.report_number,
+          overman_name: report.overman_name,
+          overman_employee_id: report.overman_employee_id,
+          mine_id: report.mine_id,
+          mine_name: report.mine_name,
+          district_name: report.district_name,
+          seam_name: report.seam_name,
+          shift_name: report.shift_name,
+          shift_hours: report.shift_hours,
+          report_date: report.report_date,
+          parts_of_mine_inspected: report.parts_of_mine_inspected,
+          status: 'SUBMITTED' as const,
+          submitted_at: report.submitted_at || null,
+          section_count: sections.length,
+          entry_count: sections.reduce((count, section) => count + (section?.entries?.length || 0), 0),
+          source_inspection_count: sourceIds.size,
+        };
+      });
+  }
+
+  /** Returns a sealed statutory report only when it belongs to an authorised mine. */
+  public getManagerOvermanReportById(managerId: string, reportId: string): OvermanReportData | null {
+    const manager = this.getUserById(managerId);
+    if (!manager || manager.role !== 'MANAGER') throw new Error('AUTH_ERROR: Manager account not found.');
+
+    const report = this.getOvermanReportById(reportId);
+    if (!report || report.status !== 'SUBMITTED') return null;
+
+    const allowedMineIds = new Set(this.getManagerMineProfiles(managerId).map((mine) => mine.mine_id));
+    if (!allowedMineIds.has(report.mine_id)) return null;
+    return report;
+  }
+
+  /**
+   * Returns preventive safety activities from submitted Sirdar inspections.
+   * These are intentionally kept separate from ManagerObservation so they do
+   * not affect deterministic governance risk scores or adverse-finding counts.
+   */
+  public getManagerPreventiveActivities(managerId: string, mineId: string): ManagerPreventiveActivity[] {
+    const manager = this.getUserById(managerId);
+    if (!manager || manager.role !== 'MANAGER') throw new Error('AUTH_ERROR: Manager account not found.');
+
+    const allowedMineIds = new Set(this.getManagerMineProfiles(managerId).map((profile) => profile.mine_id));
+    if (!allowedMineIds.has(mineId)) throw new Error('AUTH_ERROR: The selected mine is outside the Manager scope.');
+
+    const mine = this.data.mines.find((item) => item.id === mineId && item.status === 'ACTIVE');
+    if (!mine) return [];
+
+    const submittedInspections = (this.data.inspections || []).filter(
+      (inspection) => inspection.status === 'SUBMITTED' && inspection.mine_id === mineId,
+    );
+    const inspectionById = new Map(submittedInspections.map((inspection) => [inspection.id, inspection]));
+
+    return (this.data.safety_instructions || [])
+      .filter((instruction) => inspectionById.has(instruction.inspection_id) && typeof instruction.instruction === 'string' && instruction.instruction.trim().length > 0)
+      .map((instruction) => {
+        const inspection = inspectionById.get(instruction.inspection_id)!;
+        const persons = Number(instruction.persons_instructed);
+        return {
+          id: `preventive_${instruction.id}`,
+          mine_id: mineId,
+          mine_name: mine.mine_name,
+          activity_type: 'SAFETY_INSTRUCTION' as const,
+          category: 'PREVENTIVE_SAFETY_ACTIVITY' as const,
+          instruction: instruction.instruction.trim(),
+          ...(Number.isFinite(persons) && persons >= 0 ? { persons_instructed: persons } : {}),
+          observed_at: inspection.submitted_at || `${inspection.inspection_date}T12:00:00Z`,
+          source_type: 'SIRDAR_INSPECTION' as const,
+          source_id: inspection.id,
+          source_number: inspection.inspection_number,
+        };
+      })
+      .sort((a, b) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime());
+  }
 
   public getManagerMineDetail(managerId: string, mineId: string): ManagerMineDetail | null {
     const manager = this.getUserById(managerId);
